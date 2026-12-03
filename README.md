@@ -1,0 +1,218 @@
+# MemBank
+
+Local MCP server exposing a shared memory bank to several LLM sessions over HTTP.
+Bun only, no third-party dependency, no authentication, localhost only.
+
+The normative service contract is [`src/rules.md`](src/rules.md).
+
+## How to start
+
+Two different files, do not confuse them:
+
+| File | Role |
+|---|---|
+| `AGENTS.example.md` (repo root) | Template for an agent working on the MemBank repository; copy it to `AGENTS.md` if needed. |
+| `memory/AGENTS.md` | Entry point of the memory bank served by the MCP; versioned with this repository. |
+
+1. Copy `.env.example` to `.env`. The default root is `MEMBANK_ROOT=memory`.
+2. Adapt `memory/AGENTS.md` (the committed bank entry) to your setup, or point `MEMBANK_ROOT` to your private bank directory. The repository commits the `memory/` skeleton.
+3. Start the server: `bun start`, then check `http://127.0.0.1:7788/health`.
+4. Register `http://127.0.0.1:7788/mcp` in your MCP client.
+5. Bind a project before using project memory: `membank: the current project is "xxx"` (or `memory_project_use`).
+
+## Requirements
+
+- Bun `>= 1.4.5` (pinned in `package.json`).
+- No `bun install` step: the project has no dependency.
+
+## Bank layout
+
+Every path is relative to `memory/`, the bank root:
+
+```text
+memory/
+├── AGENTS.md          shared session rules
+├── common/
+│   └── tools/         tooling shared by several projects (ADR review)
+├── temp/              scratch and exchange area
+└── projects/
+    ├── bewikiz/
+    ├── maplibreeasy/
+    ├── webtools/
+    └── membank/
+```
+
+Absolute paths, `..`, drive letters, reserved Windows names, mount names and
+link escapes are rejected by the server.
+
+## Configuration
+
+`.env` at the project root (ignored by Git, loaded natively by Bun):
+
+```text
+MEMBANK_PORT=7788
+MEMBANK_ROOT=memory
+```
+
+| Variable | Default | Role |
+|---|---|---|
+| `MEMBANK_PORT` | `7788` | HTTP port, bound to `127.0.0.1` only |
+| `MEMBANK_ROOT` | `memory` | Bank root, resolved from the working directory |
+
+## Start the server
+
+```bash
+bun start
+```
+
+- MCP endpoint: `http://127.0.0.1:7788/mcp`
+- Health check: `http://127.0.0.1:7788/health`
+- Development (watch mode): `bun dev`
+- Unit tests: `bun test`
+
+The server logs one startup line and stops on `Ctrl+C`.
+
+## Register the server
+
+Most MCP clients accept a URL-based entry:
+
+```json
+{
+  "mcpServers": {
+    "membank": {
+      "url": "http://127.0.0.1:7788/mcp"
+    }
+  }
+}
+```
+
+The exact key depends on the client (Zed, Claude, Cursor, VS Code); the URL does not change.
+
+## Tools
+
+| Tool | Arguments | Description |
+|---|---|---|
+| `memory_list` | `path?`, `depth?` (1–10) | List folders and files; defaults to the bank root, one level deep |
+| `memory_read` | `path`, `offset?`, `limit?` | Read a UTF-8 file, optionally a 1-based line range |
+| `memory_create` | `path`, `content`, `overwrite?` | Create a file and its parent folders; refuses to replace unless `overwrite: true` |
+| `memory_update` | `path`, `append?` **or** `oldText` + `newText`, `replaceAll?` | Append text, or replace an exact fragment; an ambiguous fragment requires `replaceAll: true` |
+| `memory_delete` | `path`, `recursive?` | Delete a file or folder; a non-empty folder requires `recursive: true` |
+| `memory_project_init` | `name`, `title?`, `description?` | Initialise `projects/<name>/` with `AGENTS.md` and `ai-context.md`; name normalised to lowercase; an existing project returns `created: false` |
+| `memory_project_status` | `name?` | Report the session's current project, or check whether a name exists |
+| `memory_project_use` | `name` | Bind an existing project to the current MCP session |
+
+### Rules
+
+- Paths are bank-relative: `projects/bewikiz/AGENTS.md`, `common/tools/...`, `temp/...`.
+- `memory_read` returns the raw file content; the other tools return a JSON summary.
+- Writes are atomic (temporary file plus rename); the last writer wins, with no locking or versioning.
+- `memory_delete` never accepts the bank root.
+- `memory_project_init` normalises `name` to lowercase (spaces and underscores become hyphens; accents and other characters are refused), creates `projects/<name>/AGENTS.md` and `ai-context.md`, or returns `created: false` when the project already exists. It never edits `memory/AGENTS.md`.
+
+### Examples
+
+Initialize:
+
+```bash
+curl -s http://127.0.0.1:7788/mcp \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}'
+```
+
+List the tools:
+
+```bash
+curl -s http://127.0.0.1:7788/mcp \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+```
+
+Initialise a project (the name is normalised to lowercase):
+
+```bash
+curl -s http://127.0.0.1:7788/mcp -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"memory_project_init","arguments":{"name":"toTo","title":"Toto","description":"Demo project."}}}'
+```
+
+Full CRUD cycle:
+
+```bash
+# Create
+curl -s http://127.0.0.1:7788/mcp -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"memory_create","arguments":{"path":"temp/notes.md","content":"# Notes\n"}}}'
+
+# Read
+curl -s http://127.0.0.1:7788/mcp -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"memory_read","arguments":{"path":"temp/notes.md"}}}'
+
+# Update (replace)
+curl -s http://127.0.0.1:7788/mcp -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"memory_update","arguments":{"path":"temp/notes.md","oldText":"Notes","newText":"Demo"}}}'
+
+# Update (append)
+curl -s http://127.0.0.1:7788/mcp -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"memory_update","arguments":{"path":"temp/notes.md","append":"tail\n"}}}'
+
+# List
+curl -s http://127.0.0.1:7788/mcp -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"memory_list","arguments":{"path":"temp","depth":2}}}'
+
+# Delete
+curl -s http://127.0.0.1:7788/mcp -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"memory_delete","arguments":{"path":"temp/notes.md"}}}'
+```
+
+A tool failure is returned as a normal JSON-RPC result with `isError: true` and
+a readable message, so the LLM can correct its call.
+
+## Project lifecycle
+
+A project must be bound to the MCP session before project memory is used. The agent maps the user's phrasing to:
+
+| User intent | Tool |
+|---|---|
+| "membank: initialise the project X" / "membank: create X" | `memory_project_init` |
+| "membank: does X exist?" | `memory_project_status` with `name` |
+| "membank: the current project is X" | `memory_project_use` |
+| "membank: what is the current project?" | `memory_project_status` without `name` |
+
+The intent may be phrased in any language, for example:
+
+- `Membank: initialise le projet "toto"`
+- `membank: crée "toto"`
+- `membank: est-ce que "toto" existe ?`
+- `membank: le projet courant est "toto"`
+
+Once a project is bound:
+
+- "update your memory" updates the canonical state files of `projects/<current>/`, identified in its `AGENTS.md` / `INDEX.md`;
+- "what are the rules?" reads the bank `AGENTS.md`, then the current project's `AGENTS.md` / `INDEX.md`.
+
+Without a binding, the agent lists `projects/` and asks; it never guesses. `memory_project_init` creates the project or reports `created: false`; it does not bind the session by itself.
+
+```bash
+# Bind an existing project (use the Mcp-Session-Id returned by initialize)
+curl -s http://127.0.0.1:7788/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Mcp-Session-Id: <session-id>' \
+  -d '{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"memory_project_use","arguments":{"name":"toto"}}}'
+```
+
+## Protocol
+
+- JSON-RPC 2.0 over `POST /mcp`; responses are `application/json`, no SSE.
+- Methods: `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`.
+- Accepted protocol versions: `2025-06-18`, `2025-03-26`, `2024-11-05`.
+- `Mcp-Session-Id` is issued on `initialize`; bank-level tools work without it.
+  `memory_project_use` requires it, so each client keeps its own current project.
+- `DELETE /mcp` drops the session and its current project.
+- Notifications return `202` with no body.
+- Standard JSON-RPC errors: `-32700` parse, `-32600` invalid request,
+  `-32601` unknown method, `-32602` invalid params.
+
+## Security
+
+- Binds `127.0.0.1` only.
+- No authentication by design.
+- `Host` and `Origin` are checked against localhost to block DNS-rebinding
+  attempts from a browser page.

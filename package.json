@@ -1,0 +1,17 @@
+{
+  "name": "membank",
+  "author": "Braije Christophe",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Local MCP server exposing the shared memory bank over JSON-RPC.",
+  "packageManager": "bun@1.4.5",
+  "engines": {
+    "bun": ">=1.4.5"
+  },
+  "scripts": {
+    "start": "bun run src/server.js",
+    "dev": "bun --watch src/server.js",
+    "test": "bun test tests"
+  }
+}
