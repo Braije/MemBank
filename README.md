@@ -50,14 +50,18 @@ link escapes are rejected by the server.
 `.env` at the project root (ignored by Git, loaded natively by Bun):
 
 ```text
+MEMBANK_HOST=127.0.0.1
 MEMBANK_PORT=7788
 MEMBANK_ROOT=memory
 ```
 
 | Variable | Default | Role |
 |---|---|---|
-| `MEMBANK_PORT` | `7788` | HTTP port, bound to `127.0.0.1` only |
+| `MEMBANK_HOST` | `127.0.0.1` | Bind address; `0.0.0.0` inside a container, published to loopback only |
+| `MEMBANK_PORT` | `7788` | HTTP port |
 | `MEMBANK_ROOT` | `memory` | Bank root, resolved from the working directory |
+
+`MEMBANK_ROOT` is also used by Docker Compose as the host path mounted at `/data`; it must be relative to the compose file. Inside the container it is overridden to `/data`.
 
 ## Start the server
 
@@ -71,6 +75,36 @@ bun start
 - Unit tests: `bun test`
 
 The server logs one startup line and stops on `Ctrl+C`.
+
+## Docker
+
+The container listens on `0.0.0.0`; publish it to host loopback only.
+
+```bash
+docker compose up --build
+```
+
+- MCP endpoint: `http://127.0.0.1:7788/mcp`
+- Health check: `http://127.0.0.1:7788/health`
+- `docker-compose.yml` mounts `./${MEMBANK_ROOT}` from `.env` at `/data`, and sets `MEMBANK_ROOT=/data` inside the container.
+- Keep the same host and container port (`7788:7788`): the `Host` check expects `127.0.0.1:7788`.
+- Never publish `0.0.0.0:7788`: the service has no authentication.
+
+## Local pre-push CI
+
+`.git/hooks/pre-push` calls `scripts/ci-pre-push.sh`:
+
+- runs `bun run test` unless `MEMBANK_TESTS=0` is set in `.env`;
+- then runs `docker compose up -d --build` when the Docker CLI and daemon are available;
+- Docker failures are written to `.git/membank-ci.log` and ignored.
+
+Install or refresh the hook after a clone:
+
+```bash
+bun run hooks:install
+```
+
+`.git/hooks/` is local and not versioned; the versioned files are `scripts/pre-push` and `scripts/ci-pre-push.sh`.
 
 ## Register the server
 

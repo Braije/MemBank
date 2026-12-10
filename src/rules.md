@@ -10,18 +10,18 @@ This file is **not** the working memory of the project: architecture notes, cont
 - HTTP only, JSON-RPC 2.0, no SSE.
 - No authentication, no TLS, no CORS, no multi-tenant.
 - Bun `>= 1.4.5`; no third-party dependency; implementation under `src/`, tests under `tests/`.
-- Bound to `127.0.0.1`.
+- Binds `127.0.0.1` by default; `MEMBANK_HOST` may set `0.0.0.0` inside a container, published to host loopback only.
 
 ## 2. Configuration
 
 | Variable | Default | Rule |
 |---|---|---|
+| `MEMBANK_HOST` | `127.0.0.1` | bind address; `0.0.0.0` only for a container, never published beyond loopback |
 | `MEMBANK_PORT` | `7788` | integer from 1 to 65535; an invalid value aborts startup |
 | `MEMBANK_ROOT` | `memory` | resolved from the working directory; must exist and be a directory at startup |
 
 - `.env` is loaded by Bun; the service owns no secret.
 - Request bodies are limited to 16 MiB.
-- The host is always `127.0.0.1`; it is not configurable.
 
 ## 3. Network and transport
 
@@ -30,6 +30,7 @@ This file is **not** the working memory of the project: architecture notes, cont
 - `GET /mcp` returns 405; `DELETE /mcp` removes the session and returns 204; other paths return 404.
 - `Host`, when present, must be `127.0.0.1:<port>`, `localhost:<port>` or `[::1]:<port>`.
   `Origin`, when present, must be the matching localhost origin. Otherwise the request gets 403.
+- Binding `0.0.0.0` does not relax the `Host`/`Origin` allowlist.
 - A notification (request without `id`) returns 202 with an empty body.
 - `Mcp-Session-Id` is generated on `initialize` and returned. Bank-level tools work without it; `memory_project_use` requires an active session. Sessions are in-memory and lost on restart.
 - Supported protocol versions: `2025-06-18`, `2025-03-26`, `2024-11-05`.
@@ -118,5 +119,5 @@ This file is **not** the working memory of the project: architecture notes, cont
 ## 12. Verification
 
 - `bun test` is the only required check.
-- The suite covers: path confinement (including a junction escape), store create/read/update/delete semantics, project initialisation, status and name normalisation, session binding and isolation, MCP initialisation, tool listing and calls, notifications, health, error codes, Host/Origin filtering and protocol-version fallback.
+- The suite covers: path confinement (including a junction escape), store create/read/update/delete semantics, project initialisation, status and name normalisation, session binding and isolation, MCP initialisation, tool listing and calls, notifications, health, error codes, Host/Origin filtering, host configuration and protocol-version fallback.
 - Every new invariant must land with its test.

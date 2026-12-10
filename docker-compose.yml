@@ -1,0 +1,12 @@
+services:
+  membank:
+    build: .
+    ports:
+      - "127.0.0.1:7788:7788"
+    environment:
+      MEMBANK_HOST: 0.0.0.0
+      MEMBANK_PORT: 7788
+      MEMBANK_ROOT: /data
+    volumes:
+      - "./${MEMBANK_ROOT:?set MEMBANK_ROOT in .env}:/data"
+    restart: unless-stopped

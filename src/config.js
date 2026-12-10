@@ -15,7 +15,7 @@ function parsePort(value) {
 
 export function loadConfig(env = process.env) {
   return {
-    host: "127.0.0.1",
+    host: env.MEMBANK_HOST || "127.0.0.1",
     port: parsePort(env.MEMBANK_PORT),
     root: resolve(env.MEMBANK_ROOT || DEFAULT_ROOT),
     maxBodyBytes: MAX_BODY_BYTES,

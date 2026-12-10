@@ -12,6 +12,7 @@
   "scripts": {
     "start": "bun run src/server.js",
     "dev": "bun --watch src/server.js",
-    "test": "bun test tests"
+    "test": "bun test tests",
+    "hooks:install": "bun run scripts/install-hooks.js"
   }
 }

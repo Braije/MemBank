@@ -16,6 +16,11 @@ describe("config", () => {
     expect(config.root.endsWith("bank")).toBe(true);
   });
 
+  test("reads the bind host", () => {
+    expect(loadConfig({}).host).toBe("127.0.0.1");
+    expect(loadConfig({ MEMBANK_HOST: "0.0.0.0" }).host).toBe("0.0.0.0");
+  });
+
   test("rejects an invalid port", () => {
     for (const value of ["0", "65536", "abc", "1.5"]) {
       expect(() => loadConfig({ MEMBANK_PORT: value })).toThrow();

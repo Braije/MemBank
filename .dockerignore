@@ -1,0 +1,7 @@
+.git
+.env
+private
+node_modules
+tmp
+tests
+*.log
