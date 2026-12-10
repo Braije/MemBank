@@ -14,11 +14,18 @@ Two different files, do not confuse them:
 | `AGENTS.example.md` (repo root) | Template for an agent working on the MemBank repository; copy it to `AGENTS.md` if needed. |
 | `memory/AGENTS.md` | Entry point of the memory bank served by the MCP; versioned with this repository. |
 
-1. Copy `.env.example` to `.env`. The default root is `MEMBANK_ROOT=memory`.
-2. Adapt `memory/AGENTS.md` (the committed bank entry) to your setup, or point `MEMBANK_ROOT` to your private bank directory. The repository commits the `memory/` skeleton.
-3. Start the server: `bun start`, then check `http://127.0.0.1:7788/health`.
-4. Register `http://127.0.0.1:7788/mcp` in your MCP client.
-5. Bind a project before using project memory: `membank: the current project is "xxx"` (or `memory_project_use`).
+1. Copy `.env.example` to `.env`.
+2. Update the variables:
+   - `MEMBANK_HOST=127.0.0.1` (keep localhost; `0.0.0.0` is only for a container)
+   - `MEMBANK_PORT=7788`
+   - `MEMBANK_ROOT=memory` (or the directory of your private bank)
+   - `MEMBANK_TESTS=1` (`0` disables the pre-push tests)
+3. Copy `AGENTS.example.md` to `AGENTS.md` only if the agent must read the repository instructions; `AGENTS.md` is ignored by Git and is not the bank entry.
+4. Adapt `memory/AGENTS.md` (the committed bank entry), or point `MEMBANK_ROOT` to your private bank. Do not confuse it with the root `AGENTS.md`.
+5. Install the pre-push hook: `bun run hooks:install`.
+6. Start the server: `bun start`, then check `http://127.0.0.1:7788/health`; or use `docker compose up -d --build`.
+7. Register `http://127.0.0.1:7788/mcp` in your MCP client.
+8. Bind a project before using project memory: `membank: the current project is "xxx"` (or `memory_project_use`).
 
 ## Requirements
 
