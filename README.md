@@ -97,21 +97,23 @@ docker compose up --build
 - Keep the same host and container port (`7788:7788`): the `Host` check expects `127.0.0.1:7788`.
 - Never publish `0.0.0.0:7788`: the service has no authentication.
 
-## Local pre-push CI
+## Local Git hooks
 
-`.git/hooks/pre-push` calls `scripts/ci-pre-push.sh`:
+`scripts/ci-run.sh` is shared by `.git/hooks/pre-push`, `post-merge` and `post-rewrite`:
 
 - runs `bun run test` unless `MEMBANK_TESTS=0` is set in `.env`;
 - then runs `docker compose up -d --build` when the Docker CLI and daemon are available;
 - Docker failures are written to `.git/membank-ci.log` and ignored.
 
-Install or refresh the hook after a clone:
+- `pre-push`: a failing test aborts the push.
+- `post-merge` / `post-rewrite`: after `git pull` (merge, fast-forward or rebase), tests gate the Docker refresh.
+- `.git/hooks/` is local and not versioned; the versioned template is `scripts/hook` and the shared logic is `scripts/ci-run.sh`.
+
+Install or refresh the hooks after a clone:
 
 ```bash
 bun run hooks:install
 ```
-
-`.git/hooks/` is local and not versioned; the versioned files are `scripts/pre-push` and `scripts/ci-pre-push.sh`.
 
 ## Register the server
 
