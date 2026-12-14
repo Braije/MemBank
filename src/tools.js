@@ -36,6 +36,27 @@ export const TOOLS = [
     },
   },
   {
+    name: "memory_search",
+    description:
+      "Search UTF-8 text files in the memory bank for a case-insensitive literal string. Returns matching path, 1-based line number and a 200-character excerpt; binary files, symlinks and files larger than 1 MiB are skipped.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Literal text to find (case-insensitive)." },
+        path: { type: "string", description: "Bank-relative file or folder to search. Defaults to the bank root." },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: 100,
+          default: 20,
+          description: "Maximum number of matching lines.",
+        },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "memory_create",
     description:
       "Create a text file in the memory bank, creating parent folders as needed. Fails if the file exists unless overwrite is true.",
@@ -183,6 +204,12 @@ export async function callTool(name, args, { store, projects, sessions, sessionI
         const offset = optionalInteger(input, "offset", { min: 1 });
         const limit = optionalInteger(input, "limit", { min: 1 });
         return textResult((await store.read(path, { offset, limit })).content);
+      }
+      case "memory_search": {
+        const query = requireString(input, "query");
+        const path = optionalString(input, "path") ?? "";
+        const limit = optionalInteger(input, "limit", { min: 1, max: 100 }) ?? 20;
+        return jsonResult(await store.search(path, { query, limit }));
       }
       case "memory_create": {
         const path = requireString(input, "path");

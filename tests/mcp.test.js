@@ -62,6 +62,9 @@ describe("MCP app", () => {
     expect(payload.result.capabilities.tools.listChanged).toBe(false);
     expect(payload.result.instructions).toContain("memory_project_use");
     expect(payload.result.instructions).toContain("update your memory");
+    expect(payload.result.instructions).toContain("ai-context.md");
+    expect(payload.result.instructions).toContain("INDEX.md is optional");
+    expect(payload.result.instructions).toContain("memory_search");
     expect(response.headers.get("Mcp-Session-Id")).toBeTruthy();
   });
 
@@ -84,13 +87,14 @@ describe("MCP app", () => {
     expect(await response.text()).toBe("");
   });
 
-  test("lists the eight tools", async () => {
+  test("lists the nine tools", async () => {
     const { app } = await setup();
     const response = await post(app, { jsonrpc: "2.0", id: 2, method: "tools/list" });
     const payload = await response.json();
     expect(payload.result.tools.map((tool) => tool.name)).toEqual([
       "memory_list",
       "memory_read",
+      "memory_search",
       "memory_create",
       "memory_update",
       "memory_delete",
@@ -156,6 +160,23 @@ describe("MCP app", () => {
       })
     ).json();
     expect(JSON.parse(removed.result.content[0].text).deleted).toBe(true);
+  });
+
+  test("searches the bank through tools/call", async () => {
+    const { app } = await setup();
+    await tool(
+      app,
+      "memory_create",
+      { path: "projects/demo/ai-context.md", content: "## Decisions\n\n- 2026-01-01: Choisir Bun.\n" },
+      undefined,
+      150,
+    );
+    const response = await (await tool(app, "memory_search", { query: "bun" }, undefined, 151)).json();
+    const result = JSON.parse(response.result.content[0].text);
+    expect(result.matches).toEqual([
+      { path: "projects/demo/ai-context.md", line: 3, text: "- 2026-01-01: Choisir Bun." },
+    ]);
+    expect(result.truncated).toBe(false);
   });
 
   test("initialises a project through tools/call", async () => {

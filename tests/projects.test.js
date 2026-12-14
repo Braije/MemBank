@@ -32,9 +32,15 @@ describe("project init", () => {
     expect(agents).toContain("# AGENTS — toto");
     expect(agents).toContain("Project memory for toto.");
     expect(agents).toContain("projects/toto/");
+    expect(agents).toContain("canonical state file");
+    expect(agents).toContain("INDEX.md");
+    expect(agents).toContain("YYYY-MM-DD");
 
     const context = await readFile(join(root, "projects", "toto", "ai-context.md"), "utf8");
     expect(context).toContain("# toto — working context");
+    expect(context).toContain("## Current focus");
+    expect(context).toContain("## Decisions");
+    expect(context).toContain("## Open points");
   });
 
   test("uses the title and description", async () => {

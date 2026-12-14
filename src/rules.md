@@ -60,6 +60,7 @@ This file is **not** the working memory of the project: architecture notes, cont
 |---|---|---|
 | `memory_list` | `path?`, `depth?` (1–10) | List folders and files with type, size and modification date; the root is allowed; a symlink is reported but not followed |
 | `memory_read` | `path`, `offset?`, `limit?` | Return the raw UTF-8 content; `offset` and `limit` are 1-based lines; a directory is an error |
+| `memory_search` | `query`, `path?`, `limit?` (1–100) | Case-insensitive literal search line by line under `path` (default: bank root); returns `{ path, query, matches, truncated }` with `matches` entries `{ path, line, text }` (`line` 1-based, `text` trimmed and capped at 200 characters); default limit 20; skips binary files (NUL byte), symlinks and files over 1 MiB; never follows a symlink |
 | `memory_create` | `path`, `content`, `overwrite?` | Create parents; exclusive create unless `overwrite: true`; an overwrite is atomic |
 | `memory_update` | `path`, `append?` **or** `oldText`+`newText`, `replaceAll?` | Append verbatim, or replace an exact fragment; several matches require `replaceAll: true`; the write is atomic |
 | `memory_delete` | `path`, `recursive?` | Delete a file or an empty folder; a non-empty folder requires `recursive: true`; the root is refused |
@@ -79,6 +80,8 @@ This file is **not** the working memory of the project: architecture notes, cont
 - The binding is per session, not global: concurrent clients keep separate current projects. Restarting the server loses the bindings.
 - Paths stay bank-relative. The binding guides the agent; it does not rewrite paths and does not sandbox writes to the current project.
 - Without a binding, an intent such as "update your memory" is ambiguous: the agent lists `projects/` and asks the user.
+- To clear a binding, the client opens a new session or deletes the current one with `DELETE /mcp`; there is no unbind tool.
+- Bindings live in memory and are lost on restart; after reconnecting, the agent checks `memory_project_status` and re-binds with `memory_project_use` when needed.
 
 ## 8. Project initialisation
 
@@ -91,6 +94,8 @@ This file is **not** the working memory of the project: architecture notes, cont
 - The folder is claimed with an exclusive `mkdir`; `AGENTS.md` and `ai-context.md` are then written. A failure removes the folder created by this call.
 - The bank root `memory/AGENTS.md` is never edited automatically.
 - A creation returns `{ project, title, path, exists: true, created: true, files }`; an existing directory returns `{ project, path, exists: true, created: false }`.
+- `AGENTS.md` designates `ai-context.md` as the canonical state file and states that `INDEX.md` is optional and used only when referenced.
+- `ai-context.md` ships stable headings `Current focus`, `Decisions` and `Open points`, filled with short dated entries (`YYYY-MM-DD`).
 
 ## 9. Writes
 
@@ -110,7 +115,7 @@ This file is **not** the working memory of the project: architecture notes, cont
 ## 11. Non-goals
 
 - Authentication, TLS, CORS, multi-tenant isolation.
-- SSE, WebSocket, file watching, search index.
+- SSE, WebSocket, file watching, persistent search index (`memory_search` is a linear scan).
 - Locking, versioning, merging, conflict resolution.
 - Binary file editing.
 - Rewriting or sandboxing paths around the current project: the binding is guidance, not a filter.
@@ -119,5 +124,5 @@ This file is **not** the working memory of the project: architecture notes, cont
 ## 12. Verification
 
 - `bun test` is the only required check.
-- The suite covers: path confinement (including a junction escape), store create/read/update/delete semantics, project initialisation, status and name normalisation, session binding and isolation, MCP initialisation, tool listing and calls, notifications, health, error codes, Host/Origin filtering, host configuration and protocol-version fallback.
+- The suite covers: path confinement (including a junction escape), store create/read/update/delete semantics, search (case-insensitive match, scope, line numbers, limit/truncated, binary skip, confinement), project initialisation, templates, status and name normalisation, session binding and isolation, MCP initialisation, tool listing and calls, notifications, health, error codes, Host/Origin filtering, host configuration and protocol-version fallback.
 - Every new invariant must land with its test.

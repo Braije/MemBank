@@ -69,6 +69,53 @@ describe("store", () => {
     expect(deep.entries[1].type).toBe("file");
   });
 
+  test("searches case-insensitively with path scope and line numbers", async () => {
+    const { store } = await setup();
+    await store.create("projects/demo/ai-context.md", "# Demo\n\n- Decision: BUN runtime\n");
+    await store.create("temp/notes.md", "bun scratch\n");
+
+    const scoped = await store.search("projects/demo", { query: "bun" });
+    expect(scoped).toEqual({
+      path: "projects/demo",
+      query: "bun",
+      matches: [{ path: "projects/demo/ai-context.md", line: 3, text: "- Decision: BUN runtime" }],
+      truncated: false,
+    });
+
+    const all = await store.search("", { query: "bun" });
+    expect(all.matches.map((match) => match.path)).toEqual(["projects/demo/ai-context.md", "temp/notes.md"]);
+  });
+
+  test("limits search results and reports truncation", async () => {
+    const { store } = await setup();
+    await store.create("notes.md", "match\nmatch\nmatch\n");
+
+    const page = await store.search("notes.md", { query: "match", limit: 2 });
+    expect(page.matches.length).toBe(2);
+    expect(page.truncated).toBe(true);
+
+    const exact = await store.search("notes.md", { query: "match", limit: 3 });
+    expect(exact.matches.length).toBe(3);
+    expect(exact.truncated).toBe(false);
+  });
+
+  test("skips binary and oversized files in search", async () => {
+    const { store } = await setup();
+    await store.create("big.md", "match\n".repeat(174764));
+    await store.create("bin.md", "match\0match");
+    await store.create("ok.md", "match\n");
+
+    const result = await store.search("", { query: "match" });
+    expect(result.matches).toEqual([{ path: "ok.md", line: 1, text: "match" }]);
+  });
+
+  test("rejects an empty query and a missing search scope", async () => {
+    const { store } = await setup();
+    await expect(store.search("", { query: "   " })).rejects.toThrow("query must not be empty");
+    await expect(store.search("nope", { query: "x" })).rejects.toThrow('Path not found: "nope".');
+    await expect(store.search("../escape", { query: "x" })).rejects.toBeInstanceOf(PathError);
+  });
+
   test("deletes files and folders", async () => {
     const { store } = await setup();
     await store.create("projects/demo/index.md", "x");

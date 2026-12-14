@@ -139,6 +139,7 @@ The exact key depends on the client (Zed, Claude, Cursor, VS Code); the URL does
 |---|---|---|
 | `memory_list` | `path?`, `depth?` (1–10) | List folders and files; defaults to the bank root, one level deep |
 | `memory_read` | `path`, `offset?`, `limit?` | Read a UTF-8 file, optionally a 1-based line range |
+| `memory_search` | `query`, `path?`, `limit?` (1–100) | Case-insensitive literal search under `path`; returns matching lines with path, 1-based line number and a 200-character excerpt; default limit 20; skips binary files, symlinks and files over 1 MiB |
 | `memory_create` | `path`, `content`, `overwrite?` | Create a file and its parent folders; refuses to replace unless `overwrite: true` |
 | `memory_update` | `path`, `append?` **or** `oldText` + `newText`, `replaceAll?` | Append text, or replace an exact fragment; an ambiguous fragment requires `replaceAll: true` |
 | `memory_delete` | `path`, `recursive?` | Delete a file or folder; a non-empty folder requires `recursive: true` |
@@ -150,6 +151,7 @@ The exact key depends on the client (Zed, Claude, Cursor, VS Code); the URL does
 
 - Paths are bank-relative: `projects/bewikiz/AGENTS.md`, `common/tools/...`, `temp/...`.
 - `memory_read` returns the raw file content; the other tools return a JSON summary.
+- `memory_search` is a linear scan (no index); it never follows a symlink and reports `truncated: true` when more matches exist beyond `limit`.
 - Writes are atomic (temporary file plus rename); the last writer wins, with no locking or versioning.
 - `memory_delete` never accepts the bank root.
 - `memory_project_init` normalises `name` to lowercase (spaces and underscores become hyphens; accents and other characters are refused), creates `projects/<name>/AGENTS.md` and `ai-context.md`, or returns `created: false` when the project already exists. It never edits `memory/AGENTS.md`.
@@ -202,6 +204,10 @@ curl -s http://127.0.0.1:7788/mcp -H 'Content-Type: application/json' \
 curl -s http://127.0.0.1:7788/mcp -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"memory_list","arguments":{"path":"temp","depth":2}}}'
 
+# Search
+curl -s http://127.0.0.1:7788/mcp -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"memory_search","arguments":{"query":"demo","path":"temp"}}}'
+
 # Delete
 curl -s http://127.0.0.1:7788/mcp -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"memory_delete","arguments":{"path":"temp/notes.md"}}}'
@@ -230,10 +236,14 @@ The intent may be phrased in any language, for example:
 
 Once a project is bound:
 
-- "update your memory" updates the canonical state files of `projects/<current>/`, identified in its `AGENTS.md` / `INDEX.md`;
-- "what are the rules?" reads the bank `AGENTS.md`, then the current project's `AGENTS.md` / `INDEX.md`.
+- "update your memory" updates `projects/<current>/ai-context.md`, the canonical state file. `AGENTS.md` holds rules and pointers; `INDEX.md` is optional and used only when `AGENTS.md` references it. Entries are short and dated (`YYYY-MM-DD`) under the stable headings `Current focus`, `Decisions` and `Open points`.
+- "what are the rules?" reads the bank `AGENTS.md`, then the current project's `AGENTS.md`, and follows the files it references; it never assumes `INDEX.md` exists.
 
-Without a binding, the agent lists `projects/` and asks; it never guesses. `memory_project_init` creates the project or reports `created: false`; it does not bind the session by itself.
+`memory_project_init` creates the project or reports `created: false`; it does not bind the session by itself. When the user wants to work in the new project, the agent calls `memory_project_use` next.
+
+Bindings live in memory and are lost when the server restarts or the session ends. To clear a binding, open a new session or send `DELETE /mcp` (there is no unbind tool); after reconnecting, check `memory_project_status` and re-bind with `memory_project_use` if needed.
+
+Without a binding, the agent lists `projects/` and asks; it never guesses.
 
 ```bash
 # Bind an existing project (use the Mcp-Session-Id returned by initialize)
