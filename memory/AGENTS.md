@@ -48,6 +48,22 @@ Once a project is bound:
 
 Without a binding, list `projects/` and ask; never guess.
 
+## Project binding declaration
+
+- A user statement of the form `MemBank: the current project is <name>` (or
+  the equivalent in the user's language, such as
+  `MemBank: le projet courant est <name>`; case-insensitive for `MemBank`)
+  declares the current project and binds it for the session.
+- Normalize `<name>` by trimming and lowercasing it, then match it against the
+  existing folders under `projects/`. If no exact folder matches, compare
+  compact forms (ignoring spaces, hyphens and underscores) and accept only a
+  unique match.
+- On a unique match, call `memory_project_use` with the matched folder name and
+  confirm the bound project in the reply.
+- On no match or an ambiguous match, do not bind arbitrarily: list `projects/`
+  and ask the user to confirm.
+- This declaration only binds the project; it starts no other work.
+
 ## Access rules
 
 - Write only inside the current project folder; `common/` and `temp/` are shared.
