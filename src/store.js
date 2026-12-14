@@ -13,6 +13,8 @@ import {
 import { dirname, join } from "node:path";
 
 const MAX_DEPTH = 10;
+const MAX_SEARCH_FILE_BYTES = 1024 * 1024;
+const SEARCH_EXCERPT_LENGTH = 200;
 const RETRY_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
 
 function requireText(value, label) {
@@ -114,6 +116,63 @@ export function createStore(guard) {
     };
   }
 
+  async function search(input, { query, limit = 20 } = {}) {
+    requireText(query, "query");
+    if (query.trim() === "") throw new Error("query must not be empty.");
+    requireInteger(limit, "limit", { min: 1, max: 100 });
+    const needle = query.toLowerCase();
+    const target = await guard.resolve(input ?? "", { allowRoot: true });
+    const matches = [];
+    let truncated = false;
+
+    async function scanFile(absolute, display) {
+      if (truncated) return;
+      const stats = await lstat(absolute);
+      if (!stats.isFile() || stats.size > MAX_SEARCH_FILE_BYTES) return;
+      const buffer = await readFile(absolute);
+      if (buffer.includes(0)) return;
+      const lines = buffer.toString("utf8").split(/\r?\n/);
+      for (let index = 0; index < lines.length; index += 1) {
+        if (!lines[index].toLowerCase().includes(needle)) continue;
+        if (matches.length >= limit) {
+          truncated = true;
+          return;
+        }
+        matches.push({
+          path: display,
+          line: index + 1,
+          text: lines[index].trim().slice(0, SEARCH_EXCERPT_LENGTH),
+        });
+      }
+    }
+
+    async function scanDirectory(absolute, display) {
+      if (truncated) return;
+      const children = await readdir(absolute, { withFileTypes: true });
+      children.sort((left, right) => left.name.localeCompare(right.name));
+      for (const child of children) {
+        if (truncated) return;
+        if (child.isSymbolicLink()) continue;
+        const childAbsolute = join(absolute, child.name);
+        const childDisplay = display ? `${display}/${child.name}` : child.name;
+        if (child.isDirectory()) await scanDirectory(childAbsolute, childDisplay);
+        else if (child.isFile()) await scanFile(childAbsolute, childDisplay);
+      }
+    }
+
+    let stats;
+    try {
+      stats = await lstat(target.absolute);
+    } catch (error) {
+      if (error.code === "ENOENT") throw new Error(`Path not found: "${target.path || "."}".`);
+      throw error;
+    }
+    if (stats.isDirectory()) await scanDirectory(target.absolute, target.path);
+    else if (stats.isFile()) await scanFile(target.absolute, target.path);
+
+    return { path: target.path || ".", query, matches, truncated };
+  }
+
   async function create(input, content, { overwrite = false } = {}) {
     const target = await guard.resolve(input);
     requireText(content, "content");
@@ -190,5 +249,5 @@ export function createStore(guard) {
     return { path: target.path, type: describeType(stats), deleted: true };
   }
 
-  return { list, read, create, update, remove };
+  return { list, read, search, create, update, remove };
 }

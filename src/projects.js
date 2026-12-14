@@ -40,6 +40,12 @@ function agentsTemplate(slug, title, description) {
 
 ${scope}
 
+## Memory
+
+- \`ai-context.md\` is the canonical state file of this project: keep current focus, decisions and open points there.
+- Keep its section headings stable and add short dated entries, for example \`- YYYY-MM-DD: ...\`.
+- \`INDEX.md\` is optional; create and use it only if this file references it.
+
 ## Rules
 
 - Bank paths are relative to the memory bank root (\`memory/\`).
@@ -57,10 +63,17 @@ function contextTemplate(title, description) {
 
 ${role}
 
-## State
+## Current focus
 
-- Initialised by \`memory_project_init\`.
-- Empty: record decisions, current focus and open points here.
+- (none yet)
+
+## Decisions
+
+- (none yet)
+
+## Open points
+
+- (none yet)
 `;
 }
 
