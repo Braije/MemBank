@@ -102,8 +102,10 @@ docker compose up --build
 `scripts/ci-run.sh` is shared by `.git/hooks/pre-push`, `post-merge` and `post-rewrite`:
 
 - runs `bun run test` unless `MEMBANK_TESTS=0` is set in `.env`;
-- then runs `docker compose up -d --build` when the Docker CLI and daemon are available;
+- then runs `docker compose up -d --build --force-recreate` when the Docker CLI and daemon are available;
 - Docker failures are written to `.git/membank-ci.log` and ignored.
+
+`--force-recreate` restarts the container even when the image is unchanged, for example after a docs-only push.
 
 - `pre-push`: a failing test aborts the push.
 - `post-merge` / `post-rewrite`: after `git pull` (merge, fast-forward or rebase), tests gate the Docker refresh.

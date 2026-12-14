@@ -13,5 +13,5 @@ fi
 # Docker refresh: only when the CLI and the daemon are available.
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   log="$(git rev-parse --git-dir)/membank-ci.log"
-  docker compose up -d --build >"$log" 2>&1 || true
+  docker compose up -d --build --force-recreate >"$log" 2>&1 || true
 fi
